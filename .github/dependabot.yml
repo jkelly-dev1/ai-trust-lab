@@ -1,0 +1,17 @@
+version: 2
+
+# Actions are pinned by commit, and these entries keep the pins current. The
+# base images and component commits are moved by hand, because README.md states
+# figures measured on them.
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "pip"
+    directory: "/tests"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

@@ -1,0 +1,15 @@
+# The only Python package this suite needs, pytest, and everything it installs on Linux
+# with Python 3.13 (the interpreter the gates run on), pinned so that a rebuilt
+# virtualenv runs the same code. pytest declares further packages for other
+# interpreters and platforms, and those are not pinned here. Nothing else is
+# imported: the tests use the standard library and the wrappers themselves,
+# and the upstream components are stubbed by conftest.py rather than
+# installed -- they are cloned into /app at image build and are not
+# pip-installable from here. The tests that drive the page also need `node` on
+# the PATH, and those of the scripts need bash, the GNU tools and the
+# en_US.utf8 locale; they fail without them.
+pytest==9.2.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.1

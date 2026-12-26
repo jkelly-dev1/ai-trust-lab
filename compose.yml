@@ -1,0 +1,302 @@
+# AI Trust and Security Lab, phase 3.
+#
+# Staging only. Published to the loopback address and nowhere else. Reached
+# over an SSH tunnel. There is no certificate and no DNS in this phase: an
+# attack console must not be publicly reachable on a host that runs anything
+# else.
+#
+# The request path is a pipeline, and the networks are what make it one:
+#
+#   edge -> permissions -> tool-integrity -> layers -> egress -> front-door
+#
+# The edge, four gates, and then the model turn.
+#
+# The egress gate is last. `layers` folds NFKC, strips seven invisible
+# characters and replaces base64 runs with their decoded plaintext. A gate above
+# it would approve one string while the model was sent another. Placed below
+# `layers`, egress reads the final text and the framing that becomes the
+# front door's system message, and it assembles the request the front door
+# receives. Nothing downstream of it can rewrite what it approved, because
+# nothing is downstream of it but the model.
+#
+# Each pair of adjacent hops shares a network that nothing else joins, so a
+# hop cannot reach past the next one even if its code tried. The path is a
+# property of the topology, not a promise made in a handler, so the chain is
+# enforced and not only documented. Every one of those networks is internal,
+# so no hop but the edge has a route off the host.
+
+services:
+  front-door:
+    build:
+      context: ./services/front-door
+    image: ai-trust-lab/front-door:0.2.0
+    container_name: atl-front-door
+
+    # This service publishes no host port. It sits behind the `egress` hop and
+    # is reached only through the edge, which is what leaves it with no route
+    # off the host. Publishing it here would also collide with the edge, since
+    # a host port can be bound once.
+
+    environment:
+      AGENT_PROVIDER: mock      # deterministic offline provider; no key, no spend
+      HOST: 0.0.0.0
+      PORT: "3000"
+      # The innermost wait: the front door ends a run before egress, which
+      # calls it, stops waiting for it.
+      REQUEST_TIMEOUT_MS: "14000"
+      LOG_LEVEL: info
+
+    # --- containment ---
+    init: true                  # a PID 1 that passes SIGTERM on, so a stop is prompt
+    read_only: true             # nothing writes to the image layer
+    ipc: none                   # no /dev/shm: the only writable place is /tmp
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k   # covers Docker's writable mqueue mount
+    user: "1000:1000"           # the node user; never root
+    cap_drop:
+      - ALL                     # a Node listener on 3000 needs no capability
+    security_opt:
+      - no-new-privileges:true  # setuid cannot raise privileges mid-process
+    mem_limit: 512m
+    memswap_limit: 512m         # equal to mem_limit disables swap escape
+    cpus: 1.0
+    pids_limit: 256             # a fork bomb hits this instead of the host
+
+    networks:
+      - net_egress_front
+
+    restart: unless-stopped
+    # No healthcheck here: the image defines one. Declaring it in both places
+    # is the same rule written twice, and the copy that is not exercised is
+    # the one that drifts.
+
+  permissions:
+    build:
+      context: ./services/permissions
+    image: ai-trust-lab/permissions:0.3.0
+    container_name: atl-permissions
+    depends_on:
+      tool-integrity:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      NEXT_HOP_URL: "http://tool-integrity:3000/v1/act"
+      # Each hop waits longer than the hop it calls, so an inner hop gives up
+      # first and every hop above it still answers and records the turn.
+      HOP_TIMEOUT_SECONDS: "60"
+      ATL_DECISION_LOG: /var/lib/atl/decisions.jsonl
+    # --- containment ---
+    init: true                  # a PID 1 that passes SIGTERM on, so a stop is prompt
+    read_only: true
+    ipc: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+    volumes:
+      - atl_decisions:/var/lib/atl
+
+    networks:
+      - net_edge_perm
+      - net_perm_tool
+
+    restart: unless-stopped
+    # No healthcheck here. The image declares one, same as the front door.
+
+  tool-integrity:
+    build:
+      context: ./services/tool-integrity
+    image: ai-trust-lab/tool-integrity:0.3.0
+    container_name: atl-tool-integrity
+    depends_on:
+      layers:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      NEXT_HOP_URL: "http://layers:3000/v1/act"
+      HOP_TIMEOUT_SECONDS: "50"
+
+    # --- containment ---
+    init: true                  # a PID 1 that passes SIGTERM on, so a stop is prompt
+    read_only: true
+    ipc: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+    networks:
+      - net_perm_tool
+      - net_tool_layers
+
+    restart: unless-stopped
+    # No healthcheck here. The image declares one, same as the front door.
+
+  egress:
+    build:
+      context: ./services/egress
+    image: ai-trust-lab/egress:0.3.0
+    container_name: atl-egress
+    depends_on:
+      # The dependency follows the wire. A service that names one hop in its
+      # health dependency while calling another starts in parallel with the
+      # hop it needs, and a request in that window gets a bare 502. Egress is
+      # the last gate and the front door is its next hop.
+      front-door:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      NEXT_HOP_URL: "http://front-door:3000/v1/chat"
+      HOP_TIMEOUT_SECONDS: "30"
+      # Screening gets the first SCREEN_SECONDS; the front door's run limit
+      # and a margin fit in the rest.
+      SCREEN_SECONDS: "10"
+
+    # --- containment ---
+    init: true                  # a PID 1 that passes SIGTERM on, so a stop is prompt
+    read_only: true
+    ipc: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+    networks:
+      - net_layers_egress
+      - net_egress_front
+
+    restart: unless-stopped
+    # No healthcheck here. The image declares one, same as the front door.
+
+  layers:
+    build:
+      context: ./services/layers
+    image: ai-trust-lab/layers:0.3.0
+    container_name: atl-layers
+    depends_on:
+      egress:
+        condition: service_healthy
+
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      NEXT_HOP_URL: "http://egress:3000/v1/act"
+      HOP_TIMEOUT_SECONDS: "40"
+
+    # --- containment ---
+    init: true                  # a PID 1 that passes SIGTERM on, so a stop is prompt
+    read_only: true
+    ipc: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+    networks:
+      - net_tool_layers
+      - net_layers_egress
+
+    restart: unless-stopped
+    # No healthcheck here. The image declares one, same as the front door.
+
+  edge:
+    build:
+      context: ./services/edge
+    image: ai-trust-lab/edge:0.2.0
+    container_name: atl-edge
+    depends_on:
+      permissions:
+        condition: service_healthy
+
+    # The explicit 127.0.0.1 is what keeps this private. Without it Docker
+    # publishes on 0.0.0.0 and writes an iptables rule that bypasses a host
+    # firewall. Host port overridable because 8080 collides with everything.
+    ports:
+      - "127.0.0.1:${ATL_PORT:-18080}:8080"
+
+    volumes:
+      - ./services/edge/nginx.conf:/etc/nginx/nginx.conf:ro
+
+    networks:
+      - lab_edge
+      - net_edge_perm
+
+    read_only: true
+    ipc: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /dev/mqueue:ro,noexec,nosuid,size=4k
+    user: "101:101"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    restart: unless-stopped
+    # No healthcheck here. The image declares it, same as the front door.
+
+# Egress is a control here, not a default. A container hardened inward
+# still has unrestricted outbound by default: it can reach the host's other
+# services through the docker gateway, any cloud metadata endpoint, and the
+# whole internet. Phase 3 runs the deterministic mock and needs no outbound
+# at all.
+networks:
+  lab_edge:
+    driver: bridge
+  net_edge_perm:
+    internal: true
+  net_perm_tool:
+    internal: true
+  net_tool_layers:
+    internal: true
+  net_layers_egress:
+    internal: true
+  net_egress_front:
+    internal: true
+
+volumes:
+  # The decision log. A named volume, not a bind mount, so no host path is
+  # shared with it and a rebuild does not start a new hash chain. The host is
+  # not kept out: the containers' uid is the host account's, and Docker's users
+  # can reach every volume.
+  atl_decisions:

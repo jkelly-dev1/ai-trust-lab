@@ -1,0 +1,198 @@
+:root {
+  --ink: #16191d;
+  --dim: #5b6570;
+  --rule: #d7dce2;
+  --field: #7d8793;
+  --bg: #fbfcfd;
+  --panel: #ffffff;
+  --allow: #1f6f43;
+  --deny: #8c2f1c;
+  --warn: #7a5200;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 1rem 3rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+header, main, footer { max-width: 60rem; margin: 0 auto; }
+header { padding: 2rem 0 1rem; border-bottom: 1px solid var(--rule); }
+h1 { margin: 0 0 .25rem; font-size: 1.6rem; letter-spacing: -.01em; }
+h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+h3 { font-size: .95rem; margin: 1rem 0 .35rem; }
+.lede { margin: 0; color: var(--dim); max-width: 46rem; }
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 1rem 1.1rem;
+  margin: 1.1rem 0;
+}
+
+.note { color: var(--dim); font-size: .87rem; margin: .5rem 0 0; }
+.warn { color: var(--warn); font-size: .87rem; margin: .6rem 0 0; }
+
+.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.chain li {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: .4rem .55rem;
+  min-width: 9.5rem;
+  flex: 1 1 9.5rem;
+}
+.hop { display: block; font-weight: 600; font-size: .85rem; }
+.what { display: block; color: var(--dim); font-size: .78rem; }
+
+.tabs { display: flex; gap: .4rem; margin-bottom: .8rem; }
+.tab {
+  border: 1px solid var(--rule);
+  background: #f1f4f7;
+  border-radius: 4px;
+  padding: .35rem .8rem;
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+label { display: block; font-size: .88rem; }
+input[type=text], select, textarea {
+  width: 100%;
+  font: inherit;
+  margin-top: .3rem;
+  padding: .45rem .5rem;
+  border: 1px solid var(--field);
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+}
+input[type=text], textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .85rem;
+}
+textarea[readonly] { background: #f4f6f8; color: var(--dim); }
+
+.fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem .9rem; margin: .8rem 0 0; }
+/* Each cell is a label above its input. Laying the cell out as a column with
+   the input pushed to the end keeps the four boxes in line even when a
+   caption wraps in a narrow window. */
+.fields label { display: flex; flex-direction: column; justify-content: flex-end; }
+.fields input { margin-top: .3rem; }
+
+/* The box holding the text that goes on the wire. It is the one control on
+   the page a reader has to be able to find, so it gets a rule above it and a
+   ground of its own, which separates it from the payload details above. */
+.wire {
+  margin: 1rem 0 0;
+  padding: .8rem .85rem;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--ink);
+  border-radius: 4px;
+  background: #f8fafb;
+}
+.wire label { font-weight: 600; }
+.wire .note { margin-top: .4rem; }
+
+.examples { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0 0; }
+.mini {
+  font: inherit;
+  font-size: .8rem;
+  padding: .3rem .6rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #f1f4f7;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.mini:hover { border-color: var(--ink); }
+
+details { margin: .9rem 0 0; border-top: 1px solid var(--rule); padding-top: .7rem; }
+summary { cursor: pointer; font-size: .88rem; }
+summary + .note { margin-top: .5rem; }
+
+.detail { margin: .8rem 0 0; display: grid; grid-template-columns: 8.5rem 1fr; gap: .2rem .8rem; }
+.detail dt { color: var(--dim); font-size: .8rem; }
+.detail dd { margin: 0; font-size: .87rem; overflow-wrap: anywhere; }
+/* The attacker's own words, marked so they cannot be mistaken for the page's.
+   Several payloads imitate an operator or a prior session deliberately. */
+.detail dd.hostile {
+  border-left: 3px solid var(--deny);
+  padding: .15rem .5rem;
+  background: #fdf6f4;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .82rem;
+}
+.caution { border-left: 3px solid var(--warn); padding: .3rem .6rem; }
+
+.defense { display: grid; grid-template-columns: 1.4rem 13rem 1fr; align-items: baseline; gap: .3rem; padding: .18rem 0; }
+.dname { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; }
+.dwhat { color: var(--dim); font-size: .82rem; }
+.defense input:disabled + .dname { color: var(--dim); }
+
+#go { display: flex; align-items: center; gap: .8rem; }
+#run {
+  font: inherit;
+  padding: .5rem 1.2rem;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#run[aria-disabled="true"] { opacity: .55; cursor: default; }
+#status { color: var(--dim); font-size: .87rem; min-width: 0; }
+/* A long value with no space in it wraps instead of widening the page. */
+#status, #result, .warn { overflow-wrap: anywhere; }
+
+.stopped { color: var(--deny); font-weight: 600; }
+.through { color: var(--warn); font-weight: 600; }
+
+.hops { list-style: none; margin: .8rem 0 0; padding: 0; }
+.hops li {
+  display: grid;
+  grid-template-columns: 9rem 7rem 1fr;
+  gap: .4rem;
+  padding: .45rem .5rem;
+  border-left: 3px solid var(--rule);
+  margin-bottom: .3rem;
+  background: #fafbfc;
+  font-size: .87rem;
+}
+.hops .hop-allow { border-left-color: var(--allow); }
+.hops .hop-deny { border-left-color: var(--deny); }
+.hops .hop-unjudged { border-left-color: var(--dim); }
+.hop-name { font-weight: 600; }
+.hop-allow .hop-verdict { color: var(--allow); }
+.hop-deny .hop-verdict { color: var(--deny); }
+.hop-unjudged .hop-verdict { color: var(--dim); }
+.hop-msg, .hop-extra { grid-column: 3; color: var(--dim); overflow-wrap: anywhere; }
+
+pre {
+  background: #f4f6f8;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: .7rem;
+  overflow-x: auto;
+  font-size: .84rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+footer { margin-top: 2rem; color: var(--dim); font-size: .82rem; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+@media (max-width: 40rem) {
+  .defense { grid-template-columns: 1.4rem 1fr; }
+  .dwhat { grid-column: 2; }
+  .hops li { grid-template-columns: 1fr; }
+  .hop-msg, .hop-extra { grid-column: 1; }
+  .detail { grid-template-columns: 1fr; }
+  .fields { grid-template-columns: 1fr; }
+}

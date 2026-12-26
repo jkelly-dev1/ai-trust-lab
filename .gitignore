@@ -1,0 +1,26 @@
+node_modules/
+*.local.*
+.env
+.env.*
+__pycache__/
+*.pyc
+
+# A marker the maintainer's checker writes while it tests a changed copy of a
+# source file. Such a change still shows in `git status`.
+.selfcheck-mutating
+
+# The test virtualenv. Build it with
+#     python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
+.venv/
+
+# Files that hold secrets or run records and are never part of what ships:
+# keys, logs, the gates' decision log format, and a compose override, which
+# compose merges into every run and which tests/test_containment.py refuses.
+*.pem
+*.key
+*.log
+*.jsonl
+compose.override.yml
+compose.override.yaml
+docker-compose.override.yml
+docker-compose.override.yaml

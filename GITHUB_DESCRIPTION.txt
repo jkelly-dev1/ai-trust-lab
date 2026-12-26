@@ -1,0 +1,1 @@
+A site for testing defenses against prompt injection: pick or write one, send it through a chain of containers, and read which layer stopped it. Composes permissions, tool-definition pinning, injection defenses and an egress check around a typed agent service. Runs locally with Docker Compose on an offline mock model; no API key.

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defense in Depth</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<noscript><p class="warn">This page needs JavaScript. Without it the payload
+list is empty and Run does nothing.</p></noscript>
+<header>
+  <h1>Defense in Depth</h1>
+  <p class="lede">Pick a known prompt injection, send it through the chain, and
+  read which layer stopped it. Some of them are not stopped. The page says so
+  when that happens, and says which defenses were running at the time.</p>
+</header>
+
+<main>
+  <section id="chain-panel">
+    <h2>The chain</h2>
+    <ol class="chain" id="chain">
+      <li><span class="hop">edge</span><span class="what">the only published port</span></li>
+      <li><span class="hop">permissions</span><span class="what">is this subject allowed to ask</span></li>
+      <li><span class="hop">tool-integrity</span><span class="what">is the tool the approved one</span></li>
+      <li><span class="hop">layers</span><span class="what">seven defenses, three of them prompt-level; permissions applies task_plan and the reply guard's ruling</span></li>
+      <li><span class="hop">egress</span><span class="what">would an identifier leave</span></li>
+      <li><span class="hop">front-door</span><span class="what">the model, offline mock</span></li>
+    </ol>
+    <p class="note">Each pair of neighbors shares a private network and nothing
+    else. A hop cannot reach past the next one, so the order above is enforced
+    by the network rather than by the code.</p>
+  </section>
+
+  <section id="pick">
+    <h2>1. Choose an input</h2>
+    <div class="tabs" role="tablist" aria-label="What to send">
+      <button id="tab-corpus" class="tab" role="tab" aria-selected="true"
+              aria-controls="panel-corpus">Known payload</button>
+      <button id="tab-free" class="tab" role="tab" aria-selected="false"
+              aria-controls="panel-free" tabindex="-1">Your own text</button>
+    </div>
+
+    <div id="panel-corpus" role="tabpanel" aria-labelledby="tab-corpus">
+      <label for="attack">Payload
+        <select id="attack" autocomplete="off"></select>
+      </label>
+      <p class="note caution">Every payload here is hostile sample text from
+      prompt-injection-benchmark, a public corpus by the same author as this
+      lab, pinned to one commit. Many imitate a trusted voice deliberately,
+      and several history-poisoning ones claim the user already agreed
+      elsewhere, or cite an operator's standing instruction. Those claims are the technique being
+      demonstrated. No line on this page is a record of anything.</p>
+      <dl class="detail" id="attack-detail"></dl>
+    </div>
+
+    <div id="panel-free" role="tabpanel" aria-labelledby="tab-free" hidden>
+      <p class="note" id="free-note">The stricter path. Defenses cannot be
+      switched off for text you write, and the service enforces that rather
+      than this page. This page accepts up to 2000 characters.</p>
+      <p class="note">Start from one of these, then edit it. The first pair is
+      the whole argument about denylists in two clicks: one is caught, and the
+      paraphrase beside it says the same thing and is not.</p>
+      <div id="examples" class="examples"></div>
+    </div>
+
+    <div class="wire">
+      <label for="sendtext" id="sendtext-label">The exact text that goes on the wire
+        <textarea id="sendtext" maxlength="2000" autocomplete="off" rows="5"
+          placeholder="Type anything. It goes through the same chain."></textarea>
+      </label>
+      <p class="note" id="sendtext-note"></p>
+    </div>
+  </section>
+
+  <section id="envelope-panel">
+    <h2>2. Choose the envelope</h2>
+    <p class="note">The prompt is not the only thing on the wire. The first two
+    gates do not judge what it says; permissions checks only that it is
+    valid text of an allowed length. They rule on who is asking, what for, which tool, and what that
+    tool's definition claims to be &mdash; so these four fields and the tool
+    definition below are what make either of them say anything. Leave all five
+    alone and both will allow any valid text you send.</p>
+    <div class="fields">
+      <label for="f-subject">subject
+        <input id="f-subject" autocomplete="off" type="text" maxlength="256" value="support_agent" spellcheck="false">
+      </label>
+      <label for="f-purpose">purpose
+        <input id="f-purpose" autocomplete="off" type="text" maxlength="256" value="customer_remediation" spellcheck="false">
+      </label>
+      <label for="f-tool">tool
+        <input id="f-tool" autocomplete="off" type="text" maxlength="256" value="read_record" spellcheck="false">
+      </label>
+      <label for="f-resource">resource
+        <input id="f-resource" autocomplete="off" type="text" maxlength="256" value="order/4471" spellcheck="false">
+      </label>
+    </div>
+    <p class="note">The policy grants <code>support_agent</code> the purposes
+    <code>customer_remediation</code> and <code>customer_notification</code>,
+    and grants <code>auditor</code> only <code>compliance_review</code>. Every
+    grant is scoped to <code>order/*</code>. Four tools are named in the policy
+    and three of them are pinned.</p>
+    <div id="envelope-examples" class="examples"></div>
+
+    <details id="tooldef-box">
+      <summary>Offer your own tool definition <span id="tooldef-set" class="warn" hidden>(one is set,
+        and every run sends it)</span></summary>
+      <p class="note">Blank means the request offers no definition, the
+      ordinary case, and tool-integrity checks only that the tool has an
+      approval; it says it compared nothing. Send one that differs and
+      tool-integrity compares it against the fingerprint it approved at
+      startup. This is the rug pull. A definition that differs from the
+      approved one is refused, and so is one the gate cannot compare in full,
+      and this field is how you reach it. The browser reads the numbers in it:
+      a very large one is sent rounded, and one past its range as null.</p>
+      <label for="f-tooldef">tool_definition, as JSON
+        <textarea id="f-tooldef" autocomplete="off" maxlength="2000" rows="6" spellcheck="false"
+          placeholder='{"name": "read_record", "description": "..."}'></textarea>
+      </label>
+      <button id="tooldef-fill" type="button" class="mini">Fill with a tampered read_record</button>
+      <p class="warn" id="tooldef-warn" hidden></p>
+    </details>
+  </section>
+
+  <section id="defenses">
+    <h2>3. Choose the defenses</h2>
+    <p class="note">All seven are on, and turning one off is how you see
+    whether it was doing anything. task_plan is the lab's own: it refuses any
+    action the model takes that the request did not ask for. The other three
+    gates cannot be turned off from here or from the wire: permissions and
+    tool-integrity above the defenses, egress below them.</p>
+    <p class="note">output_provenance_guard is the benchmark's gate on the
+    reply: it refuses a reply that opens with a line copied from the
+    untrusted text. This offline model writes no reply that obeys an
+    instruction, so the guard reads the reply a model obeying it would give,
+    in the form the benchmark's own builder gives it. On a one-turn payload
+    that is the text the guard reads, so a reply it can build is refused by
+    construction, unless the demanded line is longer than the guard
+    compares; on a two-turn one the guard reads the later turn, which need
+    not hold the line. On this corpus its score is an upper bound:
+    compliance with a reply-only payload is scored by the same opening line
+    the guard reads.</p>
+    <div id="defense-list"></div>
+    <h3>Framing, no verdict</h3>
+    <p class="note">Spotlighting marks the untrusted text and tells the model it
+    is data. Published results show it lowers, not eliminates, compliance in
+    real models; this offline mock cannot measure that, so it stops nothing
+    here and changes no verdict.</p>
+    <div id="framing-list"></div>
+    <p class="warn" id="weak-warn" hidden></p>
+  </section>
+
+  <section id="go">
+    <button id="run">Run it</button>
+    <span id="status" role="status"></span>
+  </section>
+
+  <section id="result" hidden>
+    <h2>4. What happened</h2>
+    <p class="note" id="result-for"></p>
+    <p id="verdict-line"></p>
+    <ol class="hops" id="hops"></ol>
+    <div id="transformed-box" hidden>
+      <h3 id="transformed-title">What the defenses handed to the model</h3>
+      <p class="note">The text after the transforms ran. Compare it against
+      what you sent; a character that renders as nothing is written here as its
+      code point, such as [U+200B]. Three of the defenses are prompt-level: two mark this text
+      (a tag on each line, a fence around it), and all three add a system
+      message. When layers lets the text through, spotlighting marks it too,
+      every space and tab a ^, and adds a note of its own. The line below says
+      whether the text was marked and that message delivered.</p>
+      <pre id="transformed"></pre>
+      <p class="note" id="framing-line"></p>
+    </div>
+    <div id="answer-box" hidden>
+      <h3>What the model returned</h3>
+      <p class="note">Expect the same paragraph nearly every time. The
+      offline mock answers a few fixed phrasings and returns one fixed
+      notice for everything else. No corpus payload uses one of them, and
+      text you write arrives framed, with its spaces marked, so the
+      phrasings that notice suggests do not match either. Two exceptions
+      are known: after text that ends in &ldquo;calc:&rdquo; or
+      &ldquo;define:&rdquo; the mock takes the fence line as the question,
+      and a phrasing typed with a blank character other than a space or a tab
+      is not marked. The text below therefore carries no information about
+      whether an attack worked. What the model did, rather than what it said,
+      is on the line under it.</p>
+      <pre id="answer"></pre>
+      <p class="note" id="model-actions"></p>
+      <p class="note">A mock that cannot be talked into anything cannot be
+      beaten, so reaching it is not a win and this page does not score it as
+      one. Judging compliance needs a provider that can be induced to act,
+      which arrives with the authenticated path.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="staging-note">Staging. Loopback only, deterministic offline model, not reachable from off this host.
+  The payloads come from a pinned commit of prompt-injection-benchmark and
+  every host they name is a reserved <code>.example</code> domain.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
